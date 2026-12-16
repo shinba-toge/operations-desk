@@ -1,0 +1,53 @@
+import { expect, test } from "@playwright/test";
+
+test("the confirmation menu goes directly to today's work each time", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.goto("/");
+  const nav = page.getByRole("navigation", { name: "メインメニュー" });
+  const confirm = nav.getByRole("button", { name: "確認", exact: true });
+  const intro = page.getByRole("heading", { name: /棚から、\s*支払いまで。/ });
+  const checks = page.getByRole("heading", { name: "今日の確認", exact: true });
+  await expect(intro).toBeInViewport();
+  await nav.getByRole("button", { name: "在庫", exact: true }).click();
+  await confirm.press("Enter");
+  await expect(checks).toBeFocused();
+  await expect(checks).toBeInViewport();
+  await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
+  await expect(intro).toBeInViewport();
+  await confirm.press("Enter");
+  await expect(checks).toBeFocused();
+  await expect(checks).toBeInViewport();
+  await page.getByRole("button", { name: "お店の在庫帳 ホーム" }).click();
+  await expect(intro).toBeInViewport();
+});
+
+test("today counts overdue invoices on hold and opens the corresponding payment records", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "茶色の紙袋（小）の入荷を確認" }).click();
+  const order = page.getByRole("article", { name: "山吹紙店の発注", exact: true });
+  await order.getByText("請求を修正", { exact: true }).click();
+  await order.getByLabel("支払期限").fill("2026-12-11");
+  await order.getByRole("button", { name: "請求を登録", exact: true }).click();
+  await page.getByRole("button", { name: "今日の確認へ戻る" }).click();
+  const overdue = page.getByRole("region", { name: "今月の期限超過", exact: true });
+  await expect(overdue).toContainText(/2件.*5,520/);
+  await expect(overdue).toContainText(/支払い待ち.*1件.*3,600/);
+  await expect(overdue).toContainText(/確認待ち.*1件.*1,920/);
+  await overdue.getByRole("button", { name: "期限を過ぎた支払いを見る" }).click();
+  const filtered = page.getByRole("heading", { name: "期限を過ぎた未払い", exact: true });
+  const ready = page.getByRole("listitem", { name: "クリーム色の小皿の仕入れ", exact: true });
+  const held = page.getByRole("listitem", { name: "茶色の紙袋（小）の仕入れ", exact: true });
+  await expect(filtered).toBeFocused();
+  await expect(page.getByRole("button", { name: "すべての明細を表示", exact: true })).toBeVisible();
+  await expect(held).toContainText("入荷確認待ち");
+  await expect(held).toContainText("期限超過");
+  await expect(page.getByRole("listitem", { name: "包装紙の仕入れ", exact: true })).toHaveCount(0);
+  await ready.getByRole("button", { name: "支払済みにする", exact: true }).click();
+  await expect(filtered).toBeFocused();
+  await page.getByRole("navigation").getByRole("button", { name: "確認", exact: true }).click();
+  await expect(overdue).toContainText(/1件.*1,920/);
+  await expect(overdue).toContainText(/確認待ち.*1件.*1,920/);
+  await overdue.getByRole("button", { name: "期限を過ぎた支払いを見る" }).click();
+  await expect(held.getByRole("heading")).toBeFocused();
+  await expect(held).toContainText("入荷確認待ち");
+});
