@@ -177,3 +177,21 @@ test("keyboard focus stays usable when a restocked item is removed from the filt
   await expect(search).toBeFocused();
   await expect(page.getByRole("article")).toHaveCount(24);
 });
+
+for (const width of [1280, 390]) test(`the focus ring on an opened record leaves the text below readable at ${width}px`, async ({ page }) => {
+  await page.setViewportSize({ width, height: 900 });
+  for (const name of ["茶色の紙袋（小）の入荷を確認", "包装紙の請求差額を確認"]) {
+    await page.goto("/");
+    await page.getByRole("button", { name }).click();
+    const heading = page.locator("h2:focus");
+    await expect(heading).toBeVisible();
+    const gap = await heading.evaluate((node) => {
+      const style = getComputedStyle(node);
+      const range = document.createRange();
+      range.selectNodeContents(node.nextElementSibling!);
+      const ring = node.getBoundingClientRect().bottom + parseFloat(style.outlineOffset) + parseFloat(style.outlineWidth);
+      return range.getBoundingClientRect().top - ring;
+    });
+    expect(gap).toBeGreaterThanOrEqual(0);
+  }
+});
